@@ -18,13 +18,17 @@
   limitations under the License.
 
 
-  $Date:        05. November 2026
-  $Revision:    1.7.63
+  $Date:        30. November 2026
+  $Revision:    1.8.0
   $Project: Schema File for Package Description File Format Specification
 
   Package file name convention <vendor>.<name>.<version>.pack
-  SchemaVersion=1.7.63
+  SchemaVersion=1.8.0
 
+  30. Nov 2026: v1.8.0
+   - added named parameters and return values to debug access sequences
+   - added __lasterror and specified error reporting for nested calls and atomic blocks
+   - added readonly and configurable attributes to debugvars and specified inheritance and device-connection lifetime
   05. Nov 2026: v1.7.63
    - added Cortex-M42 processor to DcoreEnum
   21. Aug 2026: v1.7.62
@@ -285,7 +289,7 @@
 
 -->
 
-<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" attributeFormDefault="qualified" version="1.7.63">
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" attributeFormDefault="qualified" version="1.8.0">
 
   <!-- NonNegativeInteger specifies the format in which numbers are represented in hexadecimal or decimal format -->
   <xs:simpleType name="NonNegativeInteger">
@@ -624,6 +628,8 @@
       <xs:extension base="xs:string">
         <xs:attribute name="configfile" type="xs:string" use="optional" />
         <xs:attribute name="version" type="ComponentVersionType" use="optional" />
+        <xs:attribute name="readonly" type="xs:boolean" use="optional" default="true" />
+        <xs:attribute name="configurable" type="xs:boolean" use="optional" default="true" />
         <xs:anyAttribute processContents="lax" />
       </xs:extension>
     </xs:simpleContent>
@@ -739,11 +745,20 @@
     <xs:sequence>
       <xs:group ref="SequenceElementGroup" minOccurs="0" maxOccurs="unbounded" />
     </xs:sequence>
-    <xs:attribute name="if" type="xs:string" use="optional" />
+    <xs:attribute name="if" type="ExpressionType" use="optional" />
     <xs:attribute name="while" type="ExpressionType" use="optional" />
     <xs:attribute name="timeout" type="xs:unsignedInt" use="optional" />
     <xs:attribute name="info" type="xs:string" use="optional" />
     <xs:anyAttribute processContents="lax" />
+  </xs:complexType>
+
+  <xs:complexType name="SequenceParameterType">
+    <xs:attribute name="name" type="xs:string" use="required" />
+    <xs:attribute name="default" type="NonNegativeInteger" use="required" />
+  </xs:complexType>
+
+  <xs:complexType name="SequenceReturnType">
+    <xs:attribute name="value" type="ExpressionType" use="optional" default="0" />
   </xs:complexType>
 
   <!-- SequenceElementType -->
@@ -751,12 +766,14 @@
     <xs:choice>
       <xs:element name="block" type="SequenceBlockType" />
       <xs:element name="control" type="SequenceControlType" />
+      <xs:element name="return" type="SequenceReturnType" />
     </xs:choice>
   </xs:group>
 
   <!-- SequenceType -->
   <xs:complexType name="SequenceType">
     <xs:sequence>
+      <xs:element name="parameter" type="SequenceParameterType" minOccurs="0" maxOccurs="unbounded" />
       <xs:group ref="SequenceElementGroup" minOccurs="0" maxOccurs="unbounded" />
     </xs:sequence>
     <xs:attribute name="name" type="xs:string" use="required" />
@@ -777,7 +794,12 @@
   <!-- SequencesType -->
   <xs:complexType name="SequencesType">
     <xs:sequence>
-      <xs:element name="sequence" type="SequenceType" minOccurs="1" maxOccurs="unbounded" />
+      <xs:element name="sequence" type="SequenceType" minOccurs="1" maxOccurs="unbounded">
+        <xs:unique name="uniqueSequenceParameterName">
+          <xs:selector xpath="parameter" />
+          <xs:field xpath="@name" />
+        </xs:unique>
+      </xs:element>
     </xs:sequence>
     <xs:attribute name="traceSetup" type="TraceSetupEnum" use="optional" default="legacy" />
     <xs:anyAttribute processContents="lax" />

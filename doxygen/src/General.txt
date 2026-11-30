@@ -81,6 +81,14 @@ packs) and provides useful tips when creating a pack.
     <th>Description</th>
   </tr>
   <tr>
+    <td>1.8.0</td>
+    <td>
+      - added named parameters and return values to debug access sequences
+      - added `__lasterror` and specified error reporting for nested calls and atomic blocks
+      - added `readonly` and `configurable` attributes to `debugvars` and specified inheritance and device-connection lifetime
+    </td>
+  </tr>
+  <tr>
     <td>1.7.63</td>
     <td>
       - added Cortex-M42 processor to DcoreEnum

@@ -253,9 +253,9 @@ Multiple \<family> groups can be defined.
   </tr>
   <tr>
     <td>\ref element_debugvars "debugvars"</td>
-    <td>Define global debug access variables for settings relevant to all devices of the family unless replaced by debugvars on subFamily, device or variant level</td>
+    <td>Declare global debug access variables for the family, one block per effective attribute pair.</td>
     <td>DebugVarsType</td>
-    <td>0..1</td>
+    <td>0..4</td>
   </tr>
   <tr>
     <td>\ref element_sequences "sequences"</td>
@@ -437,9 +437,9 @@ These properties are inherited by subgroups or elements. Multiple \<subFamily> g
   </tr>
   <tr>
     <td>\ref element_debugvars "debugvars"</td>
-    <td>Define global debug access variables for user-defined settings relevant to all devices of the sub-family.</td>
+    <td>Declare or replace global debug access variables for the sub-family, one block per effective attribute pair.</td>
     <td>DebugVarsType</td>
-    <td>0..1</td>
+    <td>0..4</td>
   </tr>
   <tr>
     <td>\ref element_sequences "sequences"</td>
@@ -679,9 +679,9 @@ Multiple \<device> elements can be defined.
   </tr>
   <tr>
     <td>\ref element_debugvars "debugvars"</td>
-    <td>Define debug access variables for user-defined settings specific to this device.</td>
+    <td>Declare or replace global debug access variables for the device, one block per effective attribute pair.</td>
     <td>DebugVarsType</td>
-    <td>0..1</td>
+    <td>0..4</td>
   </tr>
   <tr>
     <td>\ref element_sequences "sequences"</td>
@@ -3077,18 +3077,34 @@ The table lists the values for debug protocol types. The values can be used in
 
 \section element_debugvars /package/devices/family/.../debugvars
 
-Specify \ref DebugVars "global debug access variables". Use these in addition 
-to the \ref PredefinedDebugVars "pre-defined variables" to pass user settings
-to debug access sequences.<br>
-<br>
-Define debug access variables with statements of the following form.
+Declare \ref DebugVars "global debug access variables" with \token{__var}. Each initializer must be a constant
+unsigned 64-bit number in decimal or hexadecimal, not an expression.
 \code
-__var uservar = value;  // Comment: Define "uservar" and initialize to "value"
+__var TraceOptions = 0x10;
 \endcode
 
+The two boolean attributes default independently to \token{true}. The <b>readonly</b> attribute controls whether
+sequences can write these variables, while <b>configurable</b> controls whether initialization can override them.
+
+<table class="cmtable" summary="Global declaration attributes">
+  <tr><th>readonly</th><th>configurable</th><th>Sequence access</th><th>Initial value (highest priority first)</th></tr>
+  <tr><td>true</td><td>true</td><td>Read-only</td><td>device-settings:, .dbgconf, declaration</td></tr>
+  <tr><td>false</td><td>true</td><td>Read/write</td><td>device-settings:, .dbgconf, declaration</td></tr>
+  <tr><td>true</td><td>false</td><td>Read-only</td><td>Declaration only</td></tr>
+  <tr><td>false</td><td>false</td><td>Read/write</td><td>Declaration only</td></tr>
+</table>
+
+Reject the configuration before sequence execution if either <b>device-settings:</b> in a csolution.yml file or a
+<b>.dbgconf</b> file assigns a variable with <b>configurable="false"</b>.
+
+At each family, subFamily, device, or variant level, at most one block may have a given effective
+(readonly, configurable) pair, even if the variable names differ. Apply attribute defaults before comparing.
+A child block replaces the entire inherited block
+of the same pair. No declarations are merged. Blocks with other pairs remain active.
+Names must be unique across all active blocks for a device and must not clash with sequence locals, including parameters.
+At most one active block may specify <b>configfile</b>. See \ref DebugVars for connection lifetime and sharing.
+
 \note 
-- Initialization values must be constant unsigned numbers. No expressions are allowed.
-- User-defined debug access variables are <b>read-only</b> in a debug access sequence.
 - Pre-defined debug access variables cannot be set in this element.
 - The \token{__} prefix is used for pre-defined debug access variables and for local
   variables in debugger-provided default sequence implementations. It should not be used
@@ -3112,11 +3128,11 @@ __var uservar = value;  // Comment: Define "uservar" and initialize to "value"
   <sequences>
     <sequence name="TraceStart">
       ...
-      <block if="TPIU_pinlocation == 2">
-        ...
-        <!-- Configure device to use pins as defined for TPIU pin location 2 -->
-        ...
-      </block>
+      <control if="TPIU_pinlocation == 2">
+        <block>
+          // Configure the pins for TPIU pin location 2.
+        </block>
+      </control>
       ...
     </sequence>
   </sequences>
@@ -3146,20 +3162,35 @@ __var uservar = value;  // Comment: Define "uservar" and initialize to "value"
     <td colspan="3">\ref element_device</td>
   </tr>
   <tr>
+    <td>\ref element_variant "variant"</td>
+    <td colspan="3">\ref element_variant</td>
+  </tr>
+  <tr>
     <th>Attributes</th>
     <th>Description</th>
     <th>Type</th>
     <th>Use</th>
   </tr>
   <tr>
-    <td>configfile</td>
-    \anchor debugvars_configfile
+    <td>readonly</td>
+    <td>If true (default), sequences cannot write these variables.</td>
+    <td>xs:boolean</td>
+    <td>optional</td>
+  </tr>
+  <tr>
+    <td>configurable</td>
+    <td>If true (default), configuration may override the declared initial values.</td>
+    <td>xs:boolean</td>
+    <td>optional</td>
+  </tr>
+  <tr>
+    <td>\anchor debugvars_configfile configfile</td>
     <td>
       Configuration file with path relative to the package base folder (extension *.DBGCONF). This file contains 
       assignments of a default value to global debug access variables. This file gets copied to the project folder
       and is editable by the end-user. This file is read by the debugger after processing the global debug access variables.
       By editing the values of the debug access variables, the end-user effectively controls the behavior of sequences.
-      The file can only assign new values but must not specify any new debug access variables.
+      It may assign configurable variables from any active block, but must not declare new variables.
       \ref configWizard "Configuration Wizard Annotations" shall be used within the file to provide a graphical user interface
       for editing configuration options.
     </td>
@@ -3800,15 +3831,13 @@ Container for debug access sequences for this device.
 
 \section element_sequence /package/devices/family/.../sequences/sequence
 
-Describes a Debug Access Sequence which contains <b>control</b> and
-<b>block</b> elements. <b>block</b> elements contains statements
-including calls to \ref DebugFunctions "Debug Access Functions". A Debug
-Access Sequence overrides or extends the default functionality of a development tool.
-Refer to \ref usage_of_sequences for details.<br>
+Describes a debug access sequence that overrides or extends the default functionality of a development tool.
+Declare any \ref element_seq_parameter "parameter" elements first. Then place \ref element_seq_block "block",
+\ref element_seq_control "control", and \ref element_seq_return "return" elements in execution order. All are optional.
+Blocks contain statements, including calls to \ref DebugFunctions "debug access functions". See \ref usage_of_sequences.
 
 \note
-- <b>control</b> elements can contain other <b>control</b> and <b>block</b>
-  elements. <b>The maximum nesting of \em control elements is 10.</b>
+- <b>The maximum nesting of \em control elements is 10.</b>
 
 \b Example
 \code
@@ -3819,7 +3848,7 @@ Refer to \ref usage_of_sequences for details.<br>
     <sequence name="UserSequence">
       
       <block info="Define variables and do debug accesses">
-        __var tpWidth = (__traceout &amp; 0x003F0000) >> 16;
+        __var tpWidth = (__traceout &amp; 0x003F0000) &gt;&gt; 16;
         ...
       </block>
       
@@ -3923,6 +3952,12 @@ Refer to \ref usage_of_sequences for details.<br>
     <th>Occurrence</th>
   </tr>
   <tr>
+    <td>\ref element_seq_parameter "parameter"</td>
+    <td>Declare a parameter before any executable child.</td>
+    <td>SequenceParameterType</td>
+    <td>0..*</td>
+  </tr>
+  <tr>
     <td>\ref element_seq_control "control"</td>
     <td>
       Describe a debug access sequence flow control element.
@@ -3938,7 +3973,46 @@ Refer to \ref usage_of_sequences for details.<br>
     <td>SequenceBlockType</td>
     <td>0..*</td>
   </tr>
+  <tr>
+    <td>\ref element_seq_return "return"</td>
+    <td>End this sequence and return a value.</td>
+    <td>SequenceReturnType</td>
+    <td>0..*</td>
+  </tr>
 </table>
+
+
+\section element_seq_parameter /package/devices/family/.../sequences/sequence/parameter
+
+Declares a writable local parameter for one invocation of the parent sequence. Names must be unique within that
+sequence and follow the existing \ref DebugVars "variable naming" and \ref DebugSyntaxRules "no-redefinition rules".
+The parameter is visible to child controls. See \ref SequenceCall "Sequence()" for argument binding and evaluation.
+
+<table class="cmtable" summary="Element: parameter">
+  <tr><th>Parents</th><th colspan="3">Element Chain</th></tr>
+  <tr><td>\ref element_sequence "sequence"</td><td colspan="3">\ref element_sequence</td></tr>
+  <tr><th>Attributes</th><th>Description</th><th>Type</th><th>Use</th></tr>
+  <tr><td>name</td><td>Parameter name.</td><td>xs:string</td><td>required</td></tr>
+  <tr><td>default</td><td>Unsigned 64-bit constant in decimal or hexadecimal (0x prefix), not an expression.
+    Used when the caller omits this argument.</td><td>NonNegativeInteger</td><td>required</td></tr>
+</table>
+
+\b Example
+\code
+<sequence name="AddValues">
+  <parameter name="left" default="0"/>
+  <parameter name="right" default="0"/>
+  <return value="left + right"/>
+</sequence>
+<sequence name="ArgumentExample">
+  <block>
+    __var base = 10;
+    __var sum = Sequence("AddValues", right = base + 4, left = 2);
+    __var withDefault = Sequence("AddValues", left = 3);
+    // sum is 16; withDefault is 3.
+  </block>
+</sequence>
+\endcode
 
 
 \section element_seq_control /package/devices/family/.../sequences/sequence/control
@@ -4067,6 +4141,12 @@ Describes flow control like <b>if</b> and <b>while</b> blocks for debug access s
     <td>SequenceBlockType</td>
     <td>0..*</td>
   </tr>
+  <tr>
+    <td>\ref element_seq_return "return"</td>
+    <td>End the current sequence, not just this control.</td>
+    <td>SequenceReturnType</td>
+    <td>0..*</td>
+  </tr>
 </table>
 
 <p>&nbsp;</p>
@@ -4074,8 +4154,7 @@ Describes flow control like <b>if</b> and <b>while</b> blocks for debug access s
 
 \section element_seq_block /package/devices/family/.../sequences/sequence/block
 
-Describes a block of debug accesses. See \ref block_DebugSyntaxRules "Debug Access Syntax Rules"
-for details on the allowed syntax of the block contents.
+Contains debug access statements as text, not child elements. See \ref block_DebugSyntaxRules "Debug Access Syntax Rules".
 
 \b Example
 \code
@@ -4139,7 +4218,10 @@ for details on the allowed syntax of the block contents.
 </table>
 
 <b>Atomic Blocks:</b>
-- Within an atomic block a variable must no longer be used as an r-value after a result from a target access has been assigned to it.
+- Once a target-access result is assigned to a variable, its value must not be read later in the same atomic block.
+  Assignments to writable globals follow the same rules as assignments to locals, including when an access fails.
+- Do not read \ref __lasterror or change \ref __errorcontrol inside an atomic block. Set the error-handling mode before
+  the block. After completion, if execution continues, \ref __lasterror reports the first error in the block, or zero if none occurred.
 - Support for atomic blocks is highly debugger dependent. Keep them as short and simple as possible
 to address a wide range of debuggers.
 - <b>Query</b> and <b>Sequence</b> debug access functions must not be used in an atomic block.
@@ -4168,7 +4250,7 @@ expression;
 // Whole line is a comment
 variable = expression;  // Comment appended to statement
 \endcode
-- Variables must be defined using the keyword \token{__var}. The definition must include an initalization
+- Variables declared in a block use the keyword \token{__var}. The definition must include an initialization
   of the variable:
 \code
 __var variable = 0;
@@ -4221,6 +4303,7 @@ Expressions are used in various places to describe one of the following:
 - A condition to use in the <b>if</b> attribute of a <b>control</b> element.
 - A condition to use in the <b>while</b> attribute of a <b>control</b> element.
 - A parameter to a debug access function as described below.
+- A named argument of \ref SequenceCall "Sequence()" or the value of a \ref element_seq_return "return" element.
 
 An expression may consist of the following:
 - Constant numbers in decimal and hexadecimal representation (prefix \token{0x}).
@@ -4239,6 +4322,37 @@ An expression may consist of the following:
 - All logic-operations and comparisons resolve to the value \token{1} if true, to \token{0} otherwise.
 - XML prohibits the use of the characters \token{&}, \token{<}, and \token{>}. Use the corresponding
   XML entity names instead: \token{&amp;amp;}, \token{&amp;lt;}, and \token{&amp;gt;}.
+
+\section element_seq_return /package/devices/family/.../sequences/sequence/return
+
+When reached, evaluate <b>value</b> and exit the current sequence through all enclosing controls. The caller of
+\ref SequenceCall "Sequence()" resumes with that value. A return without a value and falling through to the end of the sequence both yield \token{0}.
+Returning does not change the \ref SequenceStatus "error or debugger status" implicitly. The usual abort rules and
+save/restore of <b>__dp</b>, <b>__ap</b>, <b>__apid</b>, and \ref __errorcontrol still apply.
+
+<table class="cmtable" summary="Element: return">
+  <tr><th>Parents</th><th colspan="3">Element Chain</th></tr>
+  <tr><td>\ref element_sequence "sequence"</td><td colspan="3">\ref element_sequence</td></tr>
+  <tr><td>\ref element_seq_control "control"</td><td colspan="3">\ref element_seq_control</td></tr>
+  <tr><th>Attributes</th><th>Description</th><th>Type</th><th>Use</th></tr>
+  <tr><td>value</td><td>Unsigned 64-bit number or \ref ExpressionType "expression". Defaults to 0.</td>
+    <td>ExpressionType</td><td>optional</td></tr>
+</table>
+
+\b Example
+\code
+<sequence name="SelectLowByte">
+  <parameter name="enabled" default="0"/>
+  <parameter name="value" default="0xFF"/>
+  <control if="enabled">
+    <return value="value &amp; 0xFF"/>
+  </control>
+</sequence>
+\endcode
+With <b>enabled</b> nonzero, the return exits the sequence from inside the control. Otherwise the sequence falls through and returns zero.
+
+<p>&nbsp;</p>
+<hr>
 
 \section element_debug /package/devices/family/.../debug
 
@@ -5032,9 +5146,9 @@ Defines a device variant. The element is optional. Can exist multiple times.
   </tr>
   <tr>
     <td>\ref element_debugvars "debugvars"</td>
-    <td>Define debug access variables for user-defined settings specific to this device.</td>
+    <td>Declare or replace global debug access variables for the variant, one block per effective attribute pair.</td>
     <td>DebugVarsType</td>
-    <td>0..1</td>
+    <td>0..4</td>
   </tr>
   <tr>
     <td>\ref element_sequences "sequences"</td>

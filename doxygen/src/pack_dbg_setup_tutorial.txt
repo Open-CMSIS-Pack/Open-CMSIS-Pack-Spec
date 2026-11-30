@@ -148,7 +148,13 @@ The debug configuration options available in the debug IDEs mostly cover quite g
 
 But often there is a need to provide developers with some debug configuration options that are very device-specific. This can vary from simple SWO pin and clock source selection for tracing to more complex bootloader configuration or secure debug provisioning and multi-core system debug.
 
-The \refelem{debugvars} element allows to define custom global debug access variables. Their values can also be made configurable via  a project-specific \ref debugvars_configfile "debug configuration file" (<b>*.dbgconf</b>). It is recommended to implement this file with \ref configWizard "Configuration Wizard annotations" to enable simple graphical configuration view. \ref default_sequences can be overwritten where needed and use the custom debug variables. If a user-defined global access variable is not specified in the *.dbgconf file, then the value provided in the variable definition in the pdsc file is applied.
+\refelem{debugvars} declares global variables that let debug access sequences adapt to device-specific project settings,
+for example, whether to stop after bootloader execution. Each declaration provides a default value, which the project
+can override during initialization using <b>device-settings:</b> or a project-specific
+\ref debugvars_configfile "debug configuration file" (<b>*.dbgconf</b>). By default, sequences can read but not write
+these variables, and initialization can override them. If both override sources assign a variable,
+<b>device-settings:</b> takes precedence; otherwise, the <b>.dbgconf</b> value or declared default applies. Use
+\ref configWizard "Configuration Wizard annotations" to make <b>.dbgconf</b> options editable in the IDE.
 
 Documentation for the \refelem{debugvars} provides an example for trace SWO pin selection via a *.dbgconf file. Below is also an example that uses a custom global debug variable \b Dbg_CR for specifying whether the program shall stop after bootloader execution or not:
 
@@ -156,7 +162,7 @@ Documentation for the \refelem{debugvars} provides an example for trace SWO pin 
 
 \code
 ...
-  <debugvars configfile="Debug/LPC84x.dbgconf">>
+  <debugvars configfile="Debug/LPC84x.dbgconf" version="1.0.0">
     __var Dbg_CR = 0x00000000;  // DBG_CR, with default value 0x00000000
   </debugvars>
   ...
