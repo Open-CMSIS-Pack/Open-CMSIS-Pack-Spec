@@ -76,6 +76,9 @@ presented is tool-specific.
 
 \section usage_of_sequences Usage of debug access sequences
 
+A debugger must not execute independent debug access sequences concurrently within a device connection, including across
+processors. Explicit nested \ref SequenceCall "Sequence()" calls are part of the caller's execution and are allowed.
+
 Predefined Debug Access Sequences are used in the following context:
  - <b>Connect Debugger to Device</b> is executed when debugging or flash programming with the target starts.
  - <b>Reset Device</b> is executed to reset the target.
@@ -2162,8 +2165,9 @@ Debug access variables hold unsigned 64-bit values. Access to \ref PredefinedDeb
 below. For user-defined globals, \ref element_debugvars "debugvars" specifies sequence write access and configuration overrides.
 
 Initialize user-defined globals once per device connection, before the first sequence. Predefined and user-defined sequences
-on all processors in that connection share the same values. Independent debugger-initiated calls do not interrupt one another;
-explicit nested \ref SequenceCall "Sequence()" calls neither stack globals nor reapply their initializers or configuration.
+on all processors in that connection share the same values. The execution model in \ref usage_of_sequences prevents
+independent sequence calls from accessing them concurrently. Explicit nested \ref SequenceCall "Sequence()" calls neither
+stack globals nor reapply their initializers or configuration.
 Values persist across operations, individual processor connections and disconnections, and through the final device-disconnect
 sequence. Discard them when the device connection closes. A new connection initializes fresh values, including when flash download
 and interactive debug use separate connections. Independent debugger sessions do not share globals.
