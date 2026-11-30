@@ -280,6 +280,31 @@ Note that the code above uses following features allowed in debug access sequenc
 
 Implementation of custom debug access sequences \c traceEnableSWO and \c traceEnableTPIU is a means to better structure the sequence implementations. Their content is highly vendor and device-specific. Common functionality of such sequences is to trace on the device, configure trace clock and assign trace pin(s). But the complexity of the code varies significantly depending on the device functionalities.
 
+<b>Reuse trace pin setup with parameters</b>
+
+The same pin-mux operations often need to be repeated for each trace signal with different port, pin, and alternate-function values.
+Declare \ref element_seq_parameter "parameter" elements for these varying values, then call the helper sequence once for each signal.
+The register operations in the helper are device-specific.
+
+\code
+<sequence name="ConfigTracePin">
+  <parameter name="port" default="0"/>
+  <parameter name="pin" default="0"/>
+  <parameter name="altFunc" default="0"/>
+  <block>
+    // Enable the port clock and configure the pin mux, drive strength, and slew rate
+    // using the port, pin, and altFunc parameters.
+  </block>
+</sequence>
+
+<sequence name="EnableTraceTPIU">
+  <block>
+    Sequence("ConfigTracePin", port = 3, pin = 7, altFunc = 1); // TRACECLK
+    Sequence("ConfigTracePin", port = 3, pin = 6, altFunc = 1); // TRACEDATA0
+  </block>
+</sequence>
+\endcode
+
 Below is a simple example of \c EnableTraceSWO for Microchip SAMS70 family, that also demonstrates the use of a user-defined global debug access variable (\c TracePCK3) configurable via a debug configuration file \c SAMx7.dbgconf. See \ref dbg_sqns_dbgconf for additional information about custom global debug variables and *.dbgconf file.
 
 \code
