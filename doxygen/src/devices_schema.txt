@@ -253,7 +253,7 @@ Multiple \<family> groups can be defined.
   </tr>
   <tr>
     <td>\ref element_debugvars "debugvars"</td>
-    <td>Declare global debug access variables for the family, one block per effective attribute pair.</td>
+    <td>Declare global debug access variables for the family, with at most one block per effective attribute pair.</td>
     <td>DebugVarsType</td>
     <td>0..4</td>
   </tr>
@@ -437,7 +437,7 @@ These properties are inherited by subgroups or elements. Multiple \<subFamily> g
   </tr>
   <tr>
     <td>\ref element_debugvars "debugvars"</td>
-    <td>Declare or replace global debug access variables for the sub-family, one block per effective attribute pair.</td>
+    <td>Declare or replace global debug access variables for the sub-family, with at most one block per effective attribute pair.</td>
     <td>DebugVarsType</td>
     <td>0..4</td>
   </tr>
@@ -679,7 +679,7 @@ Multiple \<device> elements can be defined.
   </tr>
   <tr>
     <td>\ref element_debugvars "debugvars"</td>
-    <td>Declare or replace global debug access variables for the device, one block per effective attribute pair.</td>
+    <td>Declare or replace global debug access variables for the device, with at most one block per effective attribute pair.</td>
     <td>DebugVarsType</td>
     <td>0..4</td>
   </tr>
@@ -5153,7 +5153,7 @@ Defines a device variant. The element is optional. Can exist multiple times.
   </tr>
   <tr>
     <td>\ref element_debugvars "debugvars"</td>
-    <td>Declare or replace global debug access variables for the variant, one block per effective attribute pair.</td>
+    <td>Declare or replace global debug access variables for the variant, with at most one block per effective attribute pair.</td>
     <td>DebugVarsType</td>
     <td>0..4</td>
   </tr>
