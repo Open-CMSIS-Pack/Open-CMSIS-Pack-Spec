@@ -1194,6 +1194,9 @@ debug access variables which are evaluated for the function call.
       <b>__ap</b>, <b>__apid</b>, and <b>__errorcontrol</b> to be pushed on a sequence execution stack. Returning
       from such a call will restore the state of these variables.<br>
       <br>
+      Direct and indirect recursion are permitted. Up to 16 active sequence invocations are allowed,
+      including the entry sequence.<br>
+      <br>
       <b>Parameters:</b><br>
       - name: Name of the sequence to execute. It must be enclosed by quotes.
       - Optional named arguments bind to the called sequence's
@@ -1203,7 +1206,7 @@ debug access variables which are evaluated for the function call.
         Each parameter is a writable local copy for this invocation, visible in child controls; writing it does not change the caller's variable.
       
       <b>Return Value:</b><br>
-      The value of the executed \ref element_seq_return "return", or \token{0} on a bare return or fall-through.
+      The value of the executed \ref element_seq_return "return element", or \token{0} when no <b>return</b> element is executed.
       If the call itself fails and execution continues, this function returns \token{-1} (0xFFFFFFFFFFFFFFFF).
       Because the sequence defines its return value, a successful call may return the same value as a failed call.
       Check \ref __lasterror to determine whether the sequence call succeeded.

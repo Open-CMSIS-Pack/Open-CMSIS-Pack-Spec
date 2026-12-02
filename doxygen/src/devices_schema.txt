@@ -3079,30 +3079,34 @@ The table lists the values for debug protocol types. The values can be used in
 
 Declare \ref DebugVars "global debug access variables" with \token{__var}. Each initializer must be a constant
 unsigned 64-bit number in decimal or hexadecimal, not an expression.
-\code
-__var TraceOptions = 0x10;
-\endcode
 
-The two boolean attributes default independently to \token{true}. The <b>readonly</b> attribute controls whether
-sequences can write these variables, while <b>configurable</b> controls whether initialization can override them.
+The <b>readonly</b> attribute controls whether sequences can write these variables, while <b>configurable</b>
+controls whether initialization can override them. Each omitted attribute is treated as \token{true}.
+
+At each <b>family</b>, <b>subFamily</b>, <b>device</b>, or <b>variant</b> level, allow at most one block per
+(<b>readonly</b>, <b>configurable</b>) pair. A child's <b>debugvars</b> block replaces the entire inherited block with
+the same pair.
+
+Variable names must be unique across all active blocks for a device and must not clash with sequence locals,
+including parameters.
+At most one active block may specify <b>configfile</b>. See \ref DebugVars for connection lifetime and sharing.
+
+The occurrence limit, attribute-pair uniqueness, and variable-name uniqueness across active blocks are semantic
+constraints beyond XML schema validation.
+
+Configuration can supply initial values through <b>device-settings:</b> in a csolution.yml file or through a
+<b>.dbgconf</b> file.
 
 <table class="cmtable" summary="Global declaration attributes">
   <tr><th>readonly</th><th>configurable</th><th>Sequence access</th><th>Initial value (highest priority first)</th></tr>
-  <tr><td>true</td><td>true</td><td>Read-only</td><td>device-settings:, .dbgconf, declaration</td></tr>
-  <tr><td>false</td><td>true</td><td>Read/write</td><td>device-settings:, .dbgconf, declaration</td></tr>
+  <tr><td>true</td><td>true</td><td>Read-only</td><td><b>device-settings:</b>, .dbgconf, declaration</td></tr>
+  <tr><td>false</td><td>true</td><td>Read/write</td><td><b>device-settings:</b>, .dbgconf, declaration</td></tr>
   <tr><td>true</td><td>false</td><td>Read-only</td><td>Declaration only</td></tr>
   <tr><td>false</td><td>false</td><td>Read/write</td><td>Declaration only</td></tr>
 </table>
 
-Reject the configuration before sequence execution if either <b>device-settings:</b> in a csolution.yml file or a
-<b>.dbgconf</b> file assigns a variable with <b>configurable="false"</b>.
-
-At each family, subFamily, device, or variant level, at most one block may have a given effective
-(readonly, configurable) pair, even if the variable names differ. Apply attribute defaults before comparing.
-A child block replaces the entire inherited block
-of the same pair. No declarations are merged. Blocks with other pairs remain active.
-Names must be unique across all active blocks for a device and must not clash with sequence locals, including parameters.
-At most one active block may specify <b>configfile</b>. See \ref DebugVars for connection lifetime and sharing.
+Reject the configuration before sequence execution if either source assigns a variable with
+<b>configurable="false"</b>, regardless of precedence.
 
 \note 
 - Pre-defined debug access variables cannot be set in this element.
@@ -3121,7 +3125,7 @@ At most one active block may specify <b>configfile</b>. See \ref DebugVars for c
   
     __var TPIU_pinlocation = 0;  // Select one of four possible TPIU pin locations
     
-    __var SWO_pinlocation  = 0;  // Select one of four possible SWO pin locations
+    __var SWO_pinlocation  = 0x0;  // Select one of four possible SWO pin locations
     
   </debugvars>
   ...
@@ -3995,6 +3999,7 @@ The parameter is visible to child controls. See \ref SequenceCall "Sequence()" f
   <tr><td>name</td><td>Parameter name.</td><td>xs:string</td><td>required</td></tr>
   <tr><td>default</td><td>Unsigned 64-bit constant in decimal or hexadecimal (0x prefix), not an expression.
     Used when the caller omits this argument.</td><td>NonNegativeInteger</td><td>required</td></tr>
+  <tr><td>info</td><td>Parameter description that tools may use in diagnostics.</td><td>xs:string</td><td>optional</td></tr>
 </table>
 
 \b Example
@@ -4225,6 +4230,8 @@ Contains debug access statements as text, not child elements. See \ref block_Deb
 - Support for atomic blocks is highly debugger dependent. Keep them as short and simple as possible
 to address a wide range of debuggers.
 - <b>Query</b> and <b>Sequence</b> debug access functions must not be used in an atomic block.
+- The \ref element_seq_return "return" element is allowed only as a child of \ref element_sequence "sequence"
+  or \ref element_seq_control "control".
 
 <p>&nbsp;</p>
 
