@@ -4224,7 +4224,7 @@ Contains debug access statements as text, not child elements. See \ref block_Deb
 
 <b>Atomic Blocks:</b>
 - Once a target-access result is assigned to a variable, its value must not be read later in the same atomic block.
-  Assignments to writable globals follow the same rules as assignments to locals, including when an access fails.
+  The \ref SuppressedReadFault "value on a suppressed read fault" applies to assignments to locals and writable globals.
 - Do not read \ref __lasterror or change \ref __errorcontrol inside an atomic block. Set the error-handling mode before
   the block. After completion, if execution continues, \ref __lasterror reports the first error in the block, or zero if none occurred.
 - Support for atomic blocks is highly debugger dependent. Keep them as short and simple as possible

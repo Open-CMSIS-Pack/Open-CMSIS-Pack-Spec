@@ -1174,7 +1174,8 @@ An expression may consist of the following:
 Debug access functions can be called in expressions in order to interact with the target device
 and the user. Parameters to functions can again be expressions.<br>
 By default, a debugger must abort the execution of a debug access sequence if a function call fails.
-However, this behavior can be controlled from a sequence by the \ref __errorcontrol debug access variable.<br>
+However, this behavior can be controlled from a sequence by the \ref __errorcontrol debug access variable.
+See \ref SequenceStatus "function error handling" for details.<br>
 <br>
 The following table describes the existing debug access functions, their parameters and the
 debug access variables which are evaluated for the function call.
@@ -1884,7 +1885,7 @@ debug access variables which are evaluated for the function call.
           only the debug port referenced by <b>__apid</b> is used.
 
         <b>Return Value:</b><br>
-        Always \token{0}. Function causes fatal error if not successful.
+        Always \token{0}. On failure, the buffer read stops.
 
         <b>Code Example:</b><br>
         Refer to \ref exttoolexample "Calculating a hash sum"
@@ -1926,7 +1927,7 @@ debug access variables which are evaluated for the function call.
           only the debug port referenced by <b>__apid</b> is used.
 
         <b>Return Value:</b><br>
-        Number of bytes written from buffer to target. Function causes fatal error if not successful.
+        Number of bytes written from buffer to target.
 
         \note
         Previous versions specified to always return \token{0} in case of success. This
@@ -2140,10 +2141,16 @@ debug access variables which are evaluated for the function call.
     \ref SequenceCall "Sequence()". Its meaning is defined by the sequence. Returning does not implicitly assign either status.</td></tr>
 </table>
 
-To handle a function error, set bit 0 of \ref __errorcontrol before the call. Otherwise the sequence and its callers
-abort before the error can be inspected. Read or copy \ref __lasterror before another function call clears it.
+Set bit 0 of \ref __errorcontrol before a call to continue execution after a function error. With bit 0 clear,
+the sequence and its callers abort before the error can be inspected. Read or copy \ref __lasterror before another
+function call clears it.
 Variable reads and arithmetic without function calls preserve it. For an atomic block, inspect it only after the
 \ref element_seq_block "block" completes.
+
+\anchor SuppressedReadFault
+If a scalar target read fails and execution continues, the debugger chooses the returned value. The recommended value
+is \token{-1} (0xFFFFFFFFFFFFFFFF). Normal assignment rules apply to this value for locals and writable globals.
+Check \ref __lasterror before using the returned data.
 
 Debugger diagnostics should identify the failing function and its location in the sequence. Instead of nesting
 <tt>Read32(Read32(pointer))</tt>, use <tt>address = Read32(pointer);</tt>, check its status, and only then call
