@@ -45,14 +45,13 @@ A complete debug description for a device consists of the following elements:
  - \refelem{debug} with the child element \refelem{dbg_datapatch} contains settings for the debug connection and for
    fixing silicon issues in software.
  - \refelem{debugconfig} provides the default debugger configuration for a target connection.
- - \refelem{debugvars} specifies global debug access variables. They can be used in addition to predefined variables to pass
- user settings to debug access sequences.
+ - \refelem{debugvars} declares global variables for device-specific sequence settings and for sharing state between sequences.
  - \refelem{debugport} with the child elements \refelem{dp_jtag}, \refelem{dp_swd}, and \refelem{dp_cjtag} describes the
    debug port in detail.
  - \refelem{accessportV1} describes an access port (APv1) in detail.
  - \refelem{accessportV2} describes an access port (APv2) in detail.
- - \refelem{sequences} with the child elements \refelem{sequence}, \refelem{seq_control}, and \refelem{seq_block} creates a
-   configuration for debug access sequences.
+ - \refelem{sequences} contains \refelem{sequence} elements with optional \ref element_seq_parameter "parameter",
+   \ref element_seq_control "control", \ref element_seq_block "block", and \ref element_seq_return "return" elements.
  - \refelem{trace} with the child elements \refelem{trace_serialwire}, \refelem{trace_traceport}, and
    \refelem{trace_tracebuffer} sets up the trace connection.
 
@@ -70,8 +69,18 @@ a PDSC file can contain user-defined sequences, for example to reuse access sequ
  - \ref default_sequences lists all debug access sequences that are predefined by the CMSIS-Pack standard and shows the details of the predefined debug access sequences.
  - \ref writing_sequences explains how to write custom debug access sequences. These can be used to either override predefined sequences or to define device specific sequences.
 
+Software development tools should state which specification revisions they support and report a declared <b>schemaVersion</b>
+outside that range. They should reject unsupported required features before sequence execution. How diagnostics are
+presented is tool-specific.
+
 
 \section usage_of_sequences Usage of debug access sequences
+
+A debugger must not execute independent debug access sequences concurrently within a device connection, including across
+processors. Explicit nested \ref SequenceCall "Sequence()" calls are part of the caller's execution and are allowed.
+
+Debuggers should pause background target-status polling on the same device connection while a top-level sequence
+is active, including during nested calls, and resume polling after the sequence completes or aborts.
 
 Predefined Debug Access Sequences are used in the following context:
  - <b>Connect Debugger to Device</b> is executed when debugging or flash programming with the target starts.
@@ -1087,7 +1096,7 @@ expression;
 // Whole line is a comment
 variable = expression;  // Comment appended to statement
 \endcode
-- Variables must be defined using the keyword \token{__var}. The definition must include an initialization
+- Variables declared in a block use the keyword \token{__var}. The definition must include an initialization
   of the variable:
 \code
 __var variable = 0;
@@ -1141,6 +1150,7 @@ Expressions are used in various places to describe one of the following:
 - A condition to use in the <b>if</b> attribute of a <b>control</b> element.
 - A condition to use in the <b>while</b> attribute of a <b>control</b> element.
 - A parameter to a debug access function as described below.
+- A named argument of \ref SequenceCall "Sequence()" or the value of a \ref element_seq_return "return" element.
 
 An expression may consist of the following:
 - Constant numbers in decimal and hexadecimal representation (prefix \token{0x}).
@@ -1167,7 +1177,8 @@ An expression may consist of the following:
 Debug access functions can be called in expressions in order to interact with the target device
 and the user. Parameters to functions can again be expressions.<br>
 By default, a debugger must abort the execution of a debug access sequence if a function call fails.
-However, this behavior can be controlled from a sequence by the \ref __errorcontrol debug access variable.<br>
+However, this behavior can be controlled from a sequence by the \ref __errorcontrol debug access variable.
+See \ref SequenceStatus "function error handling" for details.<br>
 <br>
 The following table describes the existing debug access functions, their parameters and the
 debug access variables which are evaluated for the function call.
@@ -1178,21 +1189,34 @@ debug access variables which are evaluated for the function call.
     <th>Description</th>
   </tr>
   <tr>
-    <td style="white-space: nowrap"><pre>Sequence("name")</pre></td>
+    <td style="white-space: nowrap">\anchor SequenceCall
+      <pre>Sequence("name")</pre>
+      <pre>Sequence("name", name1 = expression, ...)</pre></td>
     <td>
       Execute a debug access sequence.
       Calling a sequence by this function causes the modifiable debug access variables <b>__dp</b>,
       <b>__ap</b>, <b>__apid</b>, and <b>__errorcontrol</b> to be pushed on a sequence execution stack. Returning
       from such a call will restore the state of these variables.<br>
       <br>
+      Direct and indirect recursion are permitted. Up to 16 active sequence invocations are allowed,
+      including the entry sequence.<br>
+      <br>
       <b>Parameters:</b><br>
       - name: Name of the sequence to execute. It must be enclosed by quotes.
+      - Optional named arguments bind to the called sequence's
+        \ref element_seq_parameter "parameter" elements in any order. Evaluate argument expressions from left to right
+        in the caller. An unknown or repeated name is an error.
+        Omitted arguments use their declared defaults, including when no arguments are supplied.
+        Each parameter is a writable local copy for this invocation, visible in child controls; writing it does not change the caller's variable.
       
       <b>Return Value:</b><br>
-      Always returns \token{0}.
+      The value of the executed \ref element_seq_return "return element", or \token{0} when no <b>return</b> element is executed.
+      If the call itself fails and execution continues, this function returns \token{-1} (0xFFFFFFFFFFFFFFFF).
+      Because the sequence defines its return value, a successful call may return the same value as a failed call.
+      Check \ref __lasterror to determine whether the sequence call succeeded.
 
       <b>Code Example:</b><br>
-	  Refer to \ref sequenceExample
+      Refer to \ref element_seq_parameter "named arguments and defaults" and \ref sequenceExample.
     </td>
   </tr>
   <tr>
@@ -1864,7 +1888,8 @@ debug access variables which are evaluated for the function call.
           only the debug port referenced by <b>__apid</b> is used.
 
         <b>Return Value:</b><br>
-        Always \token{0}. Function causes fatal error if not successful.
+        Always \token{0}. A transfer fault stops the read. The buffer retains its allocated size and any bytes
+        already copied. Untouched existing bytes retain their values, and untouched newly allocated bytes remain zero.
 
         <b>Code Example:</b><br>
         Refer to \ref exttoolexample "Calculating a hash sum"
@@ -1906,7 +1931,7 @@ debug access variables which are evaluated for the function call.
           only the debug port referenced by <b>__apid</b> is used.
 
         <b>Return Value:</b><br>
-        Number of bytes written from buffer to target. Function causes fatal error if not successful.
+        Number of bytes written from buffer to target.
 
         \note
         Previous versions specified to always return \token{0} in case of success. This
@@ -2106,14 +2131,65 @@ debug access variables which are evaluated for the function call.
   <b>__ap</b> or <b>__apid</b>. Those need to be explicitly updated to select a different AP for subsequent AP register and memory accesses.
 - If a debug access function fails with an error, and if this error is not ignored by configuration of the <b>__errorcontrol</b> debug access variable, then the current sequence and its callers abort.
   
+\subsection SequenceStatus Function errors, debugger status, and sequence return values
+
+<table class="cmtable" summary="Sequence status and return values">
+  <tr><th>Mechanism</th><th>Meaning</th></tr>
+  <tr><td>\ref __lasterror</td><td>Read-only error status of the last debug access function call.
+    After \ref SequenceCall "Sequence()", it reports only whether the call itself failed (for example, an invalid argument),
+    not errors from functions inside the callee. A successful call leaves it at zero.</td></tr>
+  <tr><td>\ref __Result</td><td>Status reported when control returns to the debugger: 0 for success, -1 for error.
+    The debugger initializes it to zero at each top-level invocation. Nested calls share it without resetting or stacking it.
+    Assigning it neither ends execution nor supplies a return value.</td></tr>
+  <tr><td>\ref element_seq_return "Sequence return value"</td><td>Unsigned 64-bit data for the caller of
+    \ref SequenceCall "Sequence()". Its meaning is defined by the sequence. Returning does not implicitly assign either status.</td></tr>
+</table>
+
+Set bit 0 of \ref __errorcontrol before a call to continue execution after a function error. With bit 0 clear,
+the sequence and its callers abort before the error can be inspected. <b>Message(2, ...)</b> explicitly aborts the
+sequence and its callers regardless of bit 0. A debugger may also abort if execution cannot continue, for example
+if the connection to the probe is lost.
+
+Read or copy \ref __lasterror before another function call clears it. Variable reads and arithmetic without
+function calls preserve it. For an atomic block, inspect it only after the
+\ref element_seq_block "block" completes.
+
+\anchor SuppressedReadFault
+If a scalar target read fails and execution continues, the function must return \token{-1} (0xFFFFFFFFFFFFFFFF).
+Normal assignment rules apply to this value for locals and writable globals. Check \ref __lasterror to distinguish
+a failed read from a successful read that returns the same value.
+
+Debugger diagnostics should identify the failing function and its location in the sequence. Instead of nesting
+<tt>Read32(Read32(pointer))</tt>, use <tt>address = Read32(pointer);</tt>, check its status, and only then call
+<tt>Read32(address);</tt>. In the example, ProbeRead returns the status of Read32() as data to its caller:
+\code
+<sequence name="ProbeRead">
+  <parameter name="address" default="0"/>
+  <block>
+    __var savedErrorControl = __errorcontrol;
+    __errorcontrol = savedErrorControl | 1;
+    Read32(address);
+    __var accessError = __lasterror;
+    __errorcontrol = savedErrorControl;
+  </block>
+  <return value="accessError"/>
+</sequence>
+\endcode
+
 \subsection DebugVars Debug access variables
 
-Debug access variables hold 64-bit unsigned integer values and are used in debug access sequences to query debugger settings
-and states. They are <b>read-only</b> within a sequence except from a limited set of the
-\ref PredefinedDebugVars "pre-defined debug access variables". Use the <b>debugvars</b> element to specify additional
-user-defined debug access variables.
+Debug access variables hold unsigned 64-bit values. Access to \ref PredefinedDebugVars "predefined variables" is listed
+below. For user-defined globals, \ref element_debugvars "debugvars" specifies sequence write access and configuration overrides.
 
-User-defined debug access variable names must not be reused for local sequence variables. To avoid name clashes,
+Initialize user-defined globals once per device connection, before the first sequence. Predefined and user-defined sequences
+on all processors in that connection share the same values. The execution model in \ref usage_of_sequences prevents
+independent sequence calls from accessing them concurrently. Explicit nested \ref SequenceCall "Sequence()" calls neither
+stack globals nor reapply their initializers or configuration.
+Values persist across operations, individual processor connections and disconnections, and through the final device-disconnect
+sequence. Discard them when the device connection closes. A new connection initializes fresh values, including when flash download
+and interactive debug use separate connections. Independent debugger sessions do not share globals.
+
+User-defined global names must not be reused for local sequence variables, including parameters. To avoid name clashes,
 pre-defined debug access variables and local variables used by debugger-provided default sequence implementations
 should use the \token{__} prefix. Local variables in DFP-provided sequences should not use the \token{__} prefix,
 including when a DFP copies and adapts a default sequence shown in this specification. If a debugger
@@ -2277,17 +2353,26 @@ A debugger needs to support a set of pre-defined debug access variables. These a
     </td>
     <td>
       The following bit map applies:<br>
-      - Bit 0: Skip errors if set to \token{1}. A debugger must
-               continue the sequence execution.
+      - Bit 0: Continue sequence execution after a function error if set to \token{1}.
+               See \ref SequenceStatus "function error handling" for abort conditions.
       - Bit 1..63: Reserved
     </td>
   </tr>
   <tr>
-    <td style="white-space: nowrap"><pre>__Result</pre></td>
+    <td style="white-space: nowrap">\anchor __lasterror
+      <pre>__lasterror</pre></td>
+    <td>Read-Only</td>
+    <td>Initialized to zero at each top-level debugger invocation, before the first function call.
+      Each debug access function clears it to zero when the function starts, after its arguments have been evaluated.</td>
+    <td>Zero on success; on error, -1 unless the function specifies a more detailed error code.
+      See \ref SequenceStatus and the rules for atomic \ref element_seq_block "block" elements.</td>
+  </tr>
+  <tr>
+    <td style="white-space: nowrap">\anchor __Result
+      <pre>__Result</pre></td>
     <td>Read/Write</td>
     <td>
-      Sequence result. A debugger sets this variable to \token{0} before it calls a sequence.
-      The sequence implementation sets it to its result.
+      Status reported by the sequence to the debugger. See \ref SequenceStatus for initialization and nested calls.
     </td>
     <td>
       The following values apply:<br>
