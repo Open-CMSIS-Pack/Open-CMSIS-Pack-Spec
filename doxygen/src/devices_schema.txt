@@ -4344,6 +4344,7 @@ save/restore of <b>__dp</b>, <b>__ap</b>, <b>__apid</b>, and \ref __errorcontrol
   <tr><th>Attributes</th><th>Description</th><th>Type</th><th>Use</th></tr>
   <tr><td>value</td><td>Unsigned 64-bit number or \ref ExpressionType "expression". Defaults to 0.</td>
     <td>ExpressionType</td><td>optional</td></tr>
+  <tr><td>info</td><td>Return description that tools may use in diagnostics.</td><td>xs:string</td><td>optional</td></tr>
 </table>
 
 \b Example

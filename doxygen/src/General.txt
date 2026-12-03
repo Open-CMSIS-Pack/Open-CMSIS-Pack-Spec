@@ -85,6 +85,7 @@ packs) and provides useful tips when creating a pack.
     <td>
       - added named parameters and return values to debug access sequences
       - added `__lasterror` and specified error reporting for nested calls and atomic blocks
+      - changed `BufferRead` and `BufferWrite` failures to follow `__errorcontrol`
       - added `readonly` and `configurable` attributes to `debugvars` and specified inheritance and device-connection lifetime
     </td>
   </tr>

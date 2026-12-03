@@ -79,6 +79,9 @@ presented is tool-specific.
 A debugger must not execute independent debug access sequences concurrently within a device connection, including across
 processors. Explicit nested \ref SequenceCall "Sequence()" calls are part of the caller's execution and are allowed.
 
+Debuggers should pause background target-status polling on the same device connection while a top-level sequence
+is active, including during nested calls, and resume polling after the sequence completes or aborts.
+
 Predefined Debug Access Sequences are used in the following context:
  - <b>Connect Debugger to Device</b> is executed when debugging or flash programming with the target starts.
  - <b>Reset Device</b> is executed to reset the target.
@@ -1885,7 +1888,8 @@ debug access variables which are evaluated for the function call.
           only the debug port referenced by <b>__apid</b> is used.
 
         <b>Return Value:</b><br>
-        Always \token{0}. On failure, the buffer read stops.
+        Always \token{0}. A transfer fault stops the read. The buffer retains its allocated size and any bytes
+        already copied. Untouched existing bytes retain their values, and untouched newly allocated bytes remain zero.
 
         <b>Code Example:</b><br>
         Refer to \ref exttoolexample "Calculating a hash sum"
@@ -2142,15 +2146,18 @@ debug access variables which are evaluated for the function call.
 </table>
 
 Set bit 0 of \ref __errorcontrol before a call to continue execution after a function error. With bit 0 clear,
-the sequence and its callers abort before the error can be inspected. Read or copy \ref __lasterror before another
-function call clears it.
-Variable reads and arithmetic without function calls preserve it. For an atomic block, inspect it only after the
+the sequence and its callers abort before the error can be inspected. <b>Message(2, ...)</b> explicitly aborts the
+sequence and its callers regardless of bit 0. A debugger may also abort if execution cannot continue, for example
+if the connection to the probe is lost.
+
+Read or copy \ref __lasterror before another function call clears it. Variable reads and arithmetic without
+function calls preserve it. For an atomic block, inspect it only after the
 \ref element_seq_block "block" completes.
 
 \anchor SuppressedReadFault
-If a scalar target read fails and execution continues, the debugger chooses the returned value. The recommended value
-is \token{-1} (0xFFFFFFFFFFFFFFFF). Normal assignment rules apply to this value for locals and writable globals.
-Check \ref __lasterror before using the returned data.
+If a scalar target read fails and execution continues, the function must return \token{-1} (0xFFFFFFFFFFFFFFFF).
+Normal assignment rules apply to this value for locals and writable globals. Check \ref __lasterror to distinguish
+a failed read from a successful read that returns the same value.
 
 Debugger diagnostics should identify the failing function and its location in the sequence. Instead of nesting
 <tt>Read32(Read32(pointer))</tt>, use <tt>address = Read32(pointer);</tt>, check its status, and only then call
@@ -2346,8 +2353,8 @@ A debugger needs to support a set of pre-defined debug access variables. These a
     </td>
     <td>
       The following bit map applies:<br>
-      - Bit 0: Skip errors if set to \token{1}. A debugger must
-               continue the sequence execution.
+      - Bit 0: Continue sequence execution after a function error if set to \token{1}.
+               See \ref SequenceStatus "function error handling" for abort conditions.
       - Bit 1..63: Reserved
     </td>
   </tr>

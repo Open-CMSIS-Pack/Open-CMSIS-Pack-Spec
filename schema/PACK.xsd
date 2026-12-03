@@ -760,6 +760,7 @@
 
   <xs:complexType name="SequenceReturnType">
     <xs:attribute name="value" type="ExpressionType" use="optional" default="0" />
+    <xs:attribute name="info" type="xs:string" use="optional" />
   </xs:complexType>
 
   <!-- SequenceElementType -->
