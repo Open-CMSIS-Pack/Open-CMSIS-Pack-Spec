@@ -1931,7 +1931,8 @@ debug access variables which are evaluated for the function call.
           only the debug port referenced by <b>__apid</b> is used.
 
         <b>Return Value:</b><br>
-        Number of bytes written from buffer to target.
+        Number of bytes written from buffer to target. A transfer fault stops the write. If execution continues,
+        the return value is the number of bytes successfully written before the fault.
 
         \note
         Previous versions specified to always return \token{0} in case of success. This
