@@ -264,6 +264,130 @@ that the pack is found by a \ref cp_KeilComPack "Pack Index Service" and the too
 - If you want to create more than one replacement pack for a given source pack, you need to work with
   \ref element_requirements_pg "requirements".
 
+\section cp_PackSigning Pack signing
+
+A pack can carry a signature that binds the pack content to the publisher. The signature is stored in the comment field
+of the ZIP archive. The pack content is not modified, so a signed pack remains a valid pack for tools that ignore the
+signature.
+
+The reference implementation is
+<a class="el" href="https://github.com/Open-CMSIS-Pack/cpackget" target="_blank">cpackget</a>
+(commands \c signature-create and \c signature-verify, available since cpackget v0.8.3). This section specifies the
+signature format and the verification rules, so that other tools can create and verify signatures.
+
+\note Signatures are not verified by \c cpackget \c add. Verification is a separate, explicit step.
+
+\subsection cp_PackSigningModes Signing modes
+
+| Mode      | Identifier | Signing input                              | Integrity | Authenticity                     |
+|:----------|:-----------|:-------------------------------------------|:----------|:---------------------------------|
+| full      | \c f        | X.509 certificate and RSA private key      | yes       | via embedded X.509 certificate   |
+| cert-only | \c c        | X.509 certificate                          | no        | certificate checks only          |
+| pgp       | \c p        | OpenPGP private key (RSA or Curve25519)    | yes       | via OpenPGP public key of signer |
+
+- \b full: the \ref cp_PackDigest "pack digest" is signed with the RSA private key. The certificate is embedded in the pack.
+- \b cert-only: only the certificate is embedded. The pack content is not covered. Use for testing only.
+- \b pgp: the \ref cp_PackDigest "pack digest" is signed with an OpenPGP key. The public key is not embedded and must be
+  provided to the verifier.
+
+\subsection cp_PackSignatureFormat Signature format
+
+The ZIP archive comment contains a single line of colon-separated fields:
+
+\code
+<version>:f:<certificate>:<signature>
+<version>:c:<certificate>
+<version>:p:<pgp-signature>
+\endcode
+
+| Field              | Description |
+|:-------------------|:------------|
+| \c version         | Tool that created the signature: \c cpackget-v followed by a semantic version, for example \c cpackget-v0.9.0. |
+| mode               | \c f, \c c, or \c p (see \ref cp_PackSigningModes). |
+| \c certificate     | Base64 (RFC 4648, standard alphabet, with padding) of the PEM-encoded X.509 certificate file. Only the first PEM block is used. |
+| \c signature       | Base64 of the RSASSA-PKCS1-v1_5 signature (RFC 8017) over SHA-256(\em D), where \em D is the \ref cp_PackDigest "pack digest". |
+| \c pgp-signature   | Base64 of an ASCII-armored OpenPGP detached signature (RFC 4880) over \em D. The hash algorithm is recorded in the signature packet (cpackget uses SHA-512). |
+
+A comment with a different number of fields, an unknown mode, or a missing/invalid \c version is not a signature.
+Signing a pack that already contains a signature is rejected. Any other existing comment is overwritten.
+
+The ZIP comment is limited to 65535 bytes, which limits the size of the embedded certificate.
+
+\subsection cp_PackDigest Pack digest
+
+The pack digest \em D is computed over the ZIP entries in central directory order:
+
+-# Initialize one SHA-256 context \em H.
+-# For each entry \em i = 1..\em n (including directory entries), feed the uncompressed content \em C<sub>i</sub> into \em H.
+   Do not reset \em H between entries.
+-# After each entry, append the current 32-byte value of \em H to \em D.
+
+The result is \em D = \em D<sub>1</sub> || \em D<sub>2</sub> || ... || \em D<sub>n</sub>, with
+\em D<sub>i</sub> = SHA-256(\em C<sub>1</sub> || ... || \em C<sub>i</sub>). The length of \em D is 32 &times; \em n bytes.
+
+Entry names, timestamps, attributes, and compression method are not part of the digest. Renaming or reordering entries
+with unchanged content is not detected. The signed pack is created by copying the compressed entries unchanged and setting
+the archive comment.
+
+\subsection cp_PackSigningCertificate X.509 certificate requirements
+
+The certificate is checked when signing and when verifying (modes \c f and \c c). The checks can be skipped with
+\c --skip-validation.
+
+| Check                                                        | Result if not met |
+|:-------------------------------------------------------------|:------------------|
+| Subject Common Name (CN) is present                          | error |
+| Issuer Common Name (CN) is present                           | error |
+| Current time is within \c NotBefore and \c NotAfter          | error |
+| Public key algorithm is not DSA                              | error |
+| Public key is RSA (other algorithms are not supported)       | error |
+| Private key matches the certificate public key (signing)     | error |
+| Private key is PEM-encoded, unencrypted PKCS#1 or PKCS#8     | error |
+| Certificate is not a CA certificate (\c BasicConstraints)    | warning |
+| Key usage contains \c digitalSignature and \c contentCommitment (\c nonRepudiation) | warning |
+
+The Subject CN identifies the publisher and should equal the pack \elem{vendor}.
+
+\note The current implementation does not compare the Subject CN with the pack vendor, does not check Extended Key Usage,
+does not build or validate a certificate chain, and does not check revocation. A valid \c f signature only proves that the
+pack content matches the embedded certificate. The verifier must establish trust in that certificate separately, for
+example by exporting it with \c signature-verify \c --export and comparing it against a certificate obtained from the
+publisher.
+
+\subsection cp_PackSignatureVerify Verification
+
+-# Read the ZIP archive comment and parse it as specified in \ref cp_PackSignatureFormat. Fail if it is empty or invalid.
+-# Mode \c f: decode the certificate, apply the \ref cp_PackSigningCertificate "certificate checks", compute \em D, and
+   verify the RSASSA-PKCS1-v1_5 signature over SHA-256(\em D) with the certificate public key.
+-# Mode \c c: decode the certificate and apply the certificate checks. The content is not verified.
+-# Mode \c p: compute \em D and verify the detached OpenPGP signature with the publisher public key provided by the user.
+
+cpackget warns if the signature was created by an older cpackget version than the one verifying it.
+
+\subsection cp_PackSigningExample Example
+
+\code
+openssl req -x509 -newkey rsa:3072 -keyout key.pem -out cert.pem -nodes -subj "/CN=Vendor"
+cpackget signature-create Vendor.Pack.1.0.0.pack -c cert.pem -k key.pem
+cpackget signature-verify Vendor.Pack.1.0.0.pack.signed
+zipinfo -z Vendor.Pack.1.0.0.pack.signed
+\endcode
+
+PGP mode:
+\code
+cpackget signature-create Vendor.Pack.1.0.0.pack --pgp -k private.asc
+cpackget signature-verify Vendor.Pack.1.0.0.pack.signed -k public.asc
+\endcode
+
+The signed pack is written as \elem{pack-file}.signed.
+
+\subsection cp_PackChecksum Checksum file
+
+Independent of signing, \c cpackget \c checksum-create writes a detached file
+\elem{vendor}.\elem{name}.\elem{version}.sha256.checksum. Each line contains the lowercase hex SHA-256 digest and the
+entry name, separated by a single space. The digest of each line is computed like \em D<sub>i</sub> above (cumulative, not
+per file). The checksum file provides integrity only, and must be obtained from a trusted source.
+
 \section packIndexFile Pack index files
 
 CMSIS-Pack is designed as a web-based distribution network. Each provider of a CMSIS-Pack (also referred to as \a vendor) is
